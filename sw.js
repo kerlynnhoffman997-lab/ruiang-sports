@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = 'ruiang-mobile:'+scope.href+':';
-const cacheName = cachePrefix+'v11-phone-layout';
+const cacheName = cachePrefix+'v12-ruiang-models';
 const outfitNames = ['sport','running','badminton','basketball','football','yoga','tang','hanfu','casual','festive'];
 const propNames = ['coin','fruit','bottle','bell','headband','wristband','ribbon','gift'];
 const images = [
@@ -11,10 +11,12 @@ const images = [
   ...['m','f'].flatMap(coach => Array.from({length:8},(_,index) => 'coach-'+coach+(index+1)+'.jpg')),
 ];
 const appFiles = [
-  'index.html','app.css','content.js','views.js','plan-calendar.js','app.js','app.webmanifest',
+  'index.html','app.css','content.js','views.js','plan-calendar.js','avatar-viewer.js','app.js','app.webmanifest',
+  'assets/vendor/three-runtime.js','assets/models/ruiang.glb',
   ...images.map(name => 'assets/'+name),
 ];
 const appUrls = new Set(appFiles.map(file => new URL(file,scope).href));
+const outfitUrls = new Set(outfitNames.filter(name => name !== 'sport').map(name => new URL('assets/models/ruiang-'+name+'.glb',scope).href));
 const indexUrl = new URL('index.html',scope);
 
 self.addEventListener('install',event => {
@@ -41,10 +43,18 @@ self.addEventListener('fetch',event => {
   const url = new URL(request.url);
   if (url.origin !== scope.origin) return;
   const appEntry = request.mode === 'navigate' && (url.pathname === scope.pathname || url.pathname === indexUrl.pathname);
-  if (!appEntry && !appUrls.has(url.href)) return;
+  const outfitModel = outfitUrls.has(url.href);
+  if (!appEntry && !outfitModel && !appUrls.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     const response = await cache.match(appEntry ? indexUrl.href : request);
-    return response || fetch(request);
+    if (response) return response;
+    const downloaded = await fetch(request);
+    if (outfitModel && downloaded.ok) {
+      try { await cache.put(request,downloaded.clone()); } catch {
+        // Keep serving the model if offline storage is full.
+      }
+    }
+    return downloaded;
   })());
 });

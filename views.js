@@ -85,7 +85,7 @@ function homeProgress() {
 }
 
 function spriteMarkup(outfit, context) {
-  return `<button type="button" class="sprite ${context === 'home' ? 'home-sprite' : 'wardrobe-sprite'}" data-sprite="${context}" data-outfit="${outfit.id}" aria-label="拖动或按方向键旋转瑞昂，点按互动">
+  return `<button type="button" class="sprite ${context === 'home' ? 'home-sprite' : 'wardrobe-sprite'}" data-sprite="${context}" data-outfit="${outfit.id}" aria-label="${outfit.name}，拖动或按左右方向键旋转瑞昂${context === 'home' ? '，点按互动' : ''}">
     <span class="sprite-mover">${img(outfit.id+'-0.png','身穿'+outfit.name+'的醒狮少年瑞昂','sprite-image')}</span>
   </button>`;
 }
@@ -404,7 +404,7 @@ function wardrobeView() {
       </div>
       <div class="wardrobe-turn">
         <button class="turn-button" data-action="turn" data-id="wardrobe" data-value="-1" aria-label="向左转">${icon('chevronLeft',16)}</button>
-        <span>${icon('rotate',15)}拖动旋转</span>
+        <span>${icon('rotate',15)}拖动查看正面、侧面和背面</span>
         <button class="turn-button" data-action="turn" data-id="wardrobe" data-value="1" aria-label="向右转">${icon('chevron',16)}</button>
       </div>
       <div class="wardrobe-actions">

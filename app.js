@@ -445,7 +445,9 @@ function render(restoreFocus = true) {
     }
   }
   if (previousMotion) animateComponentChanges(previousMotion);
-  for (const sprite of app.querySelectorAll('[data-sprite]')) {
+  const sprite = app.querySelector('[data-sprite]');
+  avatarViewer.mount(sprite,poses[sprite?.dataset.sprite]);
+  if (sprite) {
     turnSprite(sprite.dataset.sprite,0);
     for (const view of [1,2]) preload(ASSETS+sprite.dataset.outfit+'-'+view+'.png');
   }
@@ -525,6 +527,7 @@ function turnSprite(context, delta) {
   if (!sprite) return;
   const angle = ((poses[context]+delta)%360+360)%360;
   poses[context] = angle;
+  avatarViewer.turn(sprite,angle);
   const quadrant = Math.round(angle/90)%4;
   const view = quadrant === 3 ? 1 : quadrant;
   const squash = 1-(Math.abs(angle-Math.round(angle/90)*90)/45)*0.13;
