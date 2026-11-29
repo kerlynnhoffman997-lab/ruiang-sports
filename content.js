@@ -277,6 +277,10 @@ function courseMinutes(course) {
   return Math.ceil(courseSeconds(course)/60);
 }
 
+function outfitRender(id, view = 0) {
+  return 'wardrobe/'+id+['','-side','-back'][view]+'.webp';
+}
+
 function img(file, alt = '', classes = '') {
   return `<img class="${classes}" src="${ASSETS}${file}" alt="${esc(alt)}" draggable="false">`;
 }

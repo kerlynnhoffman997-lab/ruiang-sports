@@ -86,7 +86,7 @@ function homeProgress() {
 
 function spriteMarkup(outfit, context) {
   return `<button type="button" class="sprite ${context === 'home' ? 'home-sprite' : 'wardrobe-sprite'}" data-sprite="${context}" data-outfit="${outfit.id}" aria-label="${outfit.name}，拖动或按左右方向键旋转瑞昂${context === 'home' ? '，点按互动' : ''}">
-    <span class="sprite-mover">${img(outfit.id+'-0.png','身穿'+outfit.name+'的醒狮少年瑞昂','sprite-image')}</span>
+    <span class="sprite-mover">${img(outfitRender(outfit.id),'身穿'+outfit.name+'的醒狮少年瑞昂','sprite-image')}</span>
   </button>`;
 }
 
@@ -382,7 +382,11 @@ function itemStatus(item) {
 }
 
 function itemImage(item) {
-  return img(item.outfit ? item.id+'-0.png' : 'prop-'+item.id+'.jpg', '', item.outfit ? 'outfit-image' : 'prop-image');
+  return item.outfit ? outfitThumbnail(item) : img('prop-'+item.id+'.jpg','','prop-image');
+}
+
+function outfitThumbnail(outfit) {
+  return img(outfitRender(outfit.id),'','outfit-image');
 }
 
 function wardrobeView() {
@@ -393,13 +397,13 @@ function wardrobeView() {
   const worn = state.outfit === outfit.id;
   const clothes = OUTFITS.filter(entry => ui.wardrobeFilter === '全部' || entry.group === ui.wardrobeFilter);
   return `${pageHead('换装衣橱', {
-    back: 'home', subtitle: '选一套今天的运动穿搭。',
+    back: ui.wardrobeBack,
     action: `<a class="button button-outline" href="#bag">${icon('box',18)}${state.owned.length} / ${OUTFITS.length} 套</a>`,
   })}
   <div class="wardrobe-grid">
-    <section class="wardrobe-stage card tone-${outfit.color}">
+    <section id="wardrobe-preview-panel" class="wardrobe-stage card tone-${outfit.color}" aria-labelledby="wardrobe-preview-title">
       <div class="wardrobe-preview">
-        <div class="wardrobe-copy"><span>试穿预览</span><h2>${outfit.name}</h2><p>${outfit.description}</p>${equippedAccessory()}</div>
+        <div class="wardrobe-copy"><span>3D 试穿</span><h2 id="wardrobe-preview-title">${outfit.name}</h2><p>${outfit.description}</p>${equippedAccessory()}</div>
         <div class="wardrobe-art"><div class="wardrobe-ring"></div><span class="stage-shadow"></span>${spriteMarkup(outfit,'wardrobe')}</div>
       </div>
       <div class="wardrobe-turn">
@@ -419,9 +423,10 @@ function wardrobeView() {
       <div class="outfit-grid" data-filter="${ui.wardrobeFilter}">${clothes.map(entry => {
         const owned = state.owned.includes(entry.id);
         const locked = itemStatus(productById(entry.id)) === 'locked';
-        return `<button class="outfit-card card${entry.id === outfit.id ? ' selected' : ''}" data-action="try-on" data-id="${entry.id}" aria-pressed="${entry.id === outfit.id}">
-          <div class="outfit-cover tone-${entry.color}">${img(entry.id+'-0.png')}${entry.id === state.outfit ? `<span class="mini-worn">${icon('check',13)}</span>` : ''}</div>
-          <strong>${entry.name}</strong><small>${entry.id === state.outfit ? '已穿戴' : owned ? '已拥有' : locked ? 'Lv.'+entry.level+' 解锁' : entry.price+' 币兑换'}</small>
+        const status = entry.id === state.outfit ? '已穿戴' : owned ? '已拥有' : locked ? 'Lv.'+entry.level+' 解锁' : entry.price+' 币兑换';
+        return `<button class="outfit-card card${entry.id === outfit.id ? ' selected' : ''}" data-action="try-on" data-id="${entry.id}" aria-controls="wardrobe-preview-panel" aria-label="3D 试穿${entry.name}，${status}" aria-pressed="${entry.id === outfit.id}">
+          <div class="outfit-cover tone-${entry.color}">${outfitThumbnail(entry)}${entry.id === state.outfit ? `<span class="mini-worn">${icon('check',13)}</span>` : ''}</div>
+          <strong>${entry.name}</strong><small>${status}</small>
         </button>`;
       }).join('')}</div>
     </section>
@@ -441,12 +446,15 @@ function shopView() {
   <div class="shop-grid">${entries.map(item => {
     const status = itemStatus(item);
     const active = ui.cart.has(item.id) && status === 'available';
-    return `<button class="product-card card${active ? ' selected' : ''}" data-action="cart" data-id="${item.id}" aria-pressed="${active}"${status !== 'available' ? ' disabled' : ''}>
+    const card = `<button class="product-card${item.outfit ? '' : ' card'}${active ? ' selected' : ''}" data-action="cart" data-id="${item.id}" aria-pressed="${active}"${status !== 'available' ? ' disabled' : ''}>
       <div class="product-image tone-${item.color}">${itemImage(item)}${status === 'available' ? `<span class="product-pick">${icon(active ? 'check' : 'plus',17)}</span>` : ''}</div>
       <div class="product-copy"><h2>${item.name}</h2><p>${item.description}</p>
         <span class="product-status ${status}">${status === 'owned' ? icon('check',15)+' 已拥有' : status === 'locked' ? icon('lock',15)+' Lv.'+item.level+' 解锁' : icon('coin',17)+' '+item.price+' 币'}</span>
       </div>
     </button>`;
+    return item.outfit ? `<article class="shop-outfit card${active ? ' selected' : ''}">${card}
+      <button class="outfit-preview-button" data-action="wardrobe-item" data-id="${item.id}" aria-label="3D 试穿${item.name}">${icon('rotate',15)}3D 试穿</button>
+    </article>` : card;
   }).join('')}</div>
   <aside class="checkout-bar card" aria-label="兑换结算">
     ${recent ? `<div class="cart-summary">${namedIcon('check','mint',19)}<div><strong>兑换成功</strong><small>${recent.length === 1 ? recent[0].name+'已放入装备' : recent.length+' 件物品已放入装备'}</small></div></div>
@@ -464,7 +472,8 @@ function bagView() {
   <div class="section-heading"><h2>服装</h2><a class="text-link" href="#wardrobe">打开衣橱 ${icon('arrow',17)}</a></div>
   <div class="equipment-outfits">${state.owned.map(id => {
     const outfit = outfitById(id);
-    return `<button class="outfit-card card" data-action="wardrobe-item" data-id="${id}"><div class="outfit-cover tone-${outfit.color}">${img(id+'-0.png')}</div><strong>${outfit.name}</strong><small>${state.outfit === id ? '已穿戴' : '去试穿'}</small></button>`;
+    const status = state.outfit === id ? '已穿戴' : '3D 试穿';
+    return `<button class="outfit-card card" data-action="wardrobe-item" data-id="${id}" aria-label="${outfit.name}，${status}，打开 3D 预览"><div class="outfit-cover tone-${outfit.color}">${outfitThumbnail(outfit)}</div><strong>${outfit.name}</strong><small>${status}</small></button>`;
   }).join('')}</div>
   <div class="section-heading block-heading"><h2>配饰与道具</h2></div>
   ${items.length ? `<div class="equipment-grid">${items.map(item => `<article class="equipment-card card">

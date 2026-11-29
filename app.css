@@ -351,7 +351,7 @@ a.coin-pill:hover { background:#fffbf0; border-color:#eadfc8; }
 .record-summary strong small { font-size:10px; }
 
 .wardrobe-grid { display:grid; gap:var(--section-gap); }
-.wardrobe-stage { overflow:hidden; padding:12px; border-radius:19px; background:linear-gradient(145deg,#fffdfa,var(--tint)); border-color:#ecdfd5; }
+.wardrobe-stage { overflow:hidden; padding:12px; border-radius:19px; background:linear-gradient(145deg,#fffdfa,var(--tint)); border-color:#ecdfd5; scroll-margin-block-start:max(16px,env(safe-area-inset-top)); }
 .wardrobe-preview { display:grid; gap:7px; }
 .wardrobe-copy { position:relative; z-index:2; min-width:0; padding-inline-start:3px; }
 .wardrobe-copy > span:first-child { color:var(--tone); font-size:11px; font-weight:760; }
@@ -380,7 +380,12 @@ a.coin-pill:hover { background:#fffbf0; border-color:#eadfc8; }
 .shop-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .product-card { width:100%; min-height:0; overflow:hidden; padding:8px; text-align:left; display:flex; flex-direction:column; border-radius:17px; }
 .product-card:not(:disabled):hover,.product-card.selected { border-color:#e3a293; }
-.product-card.selected { box-shadow:inset 0 0 0 1px #e3a293; }
+.product-card.card.selected,.shop-outfit.selected { box-shadow:inset 0 0 0 1px #e3a293; }
+.shop-outfit { display:flex; flex-direction:column; border-radius:17px; }
+.shop-outfit .product-card { flex:1; }
+.shop-outfit:has(.product-card:not(:disabled):hover),.shop-outfit.selected { border-color:#e3a293; }
+.outfit-preview-button { display:flex; align-items:center; justify-content:center; gap:5px; min-height:44px; margin:0 8px; border-top:1px solid var(--line); color:var(--red-ink); font-size:12px; font-weight:650; }
+.outfit-preview-button:hover { background:var(--red-tint); }
 .product-image { display:grid; place-items:center; position:relative; isolation:isolate; width:100%; aspect-ratio:5/4; border-radius:11px; background:var(--tint); overflow:hidden; }
 .product-image img { width:100%; height:100%; min-height:0; object-fit:contain; }
 .product-image .outfit-image { padding:8px; }

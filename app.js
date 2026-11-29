@@ -17,7 +17,7 @@ const poses = { home:0, wardrobe:0 };
 const preloaded = new Set();
 const ui = {
   trainingFilter:'全部', wardrobeFilter:'全部', shopFilter:'全部', cart:new Set(), exchangeReceipt:null,
-  planDate:today(), previewOutfit:'sport', growthStage:null,
+  planDate:today(), previewOutfit:'sport', wardrobeBack:'home', growthStage:null,
   playing:false, starting:'', pace:1, angle:'front', mirror:false, breakdown:false, frame:0,
   metronome:false, camera:null, cameraPending:false, cameraRequest:0,
 };
@@ -383,6 +383,7 @@ function onRouteChange(initial = false) {
   }
   if (next.page === 'wardrobe' && route.page !== 'wardrobe') {
     ui.previewOutfit = ui.requestedOutfit || state.outfit;
+    ui.wardrobeBack = ['shop','bag'].includes(route.page) ? route.page : 'home';
     ui.requestedOutfit = '';
     poses.wardrobe = 0;
   }
@@ -449,7 +450,7 @@ function render(restoreFocus = true) {
   avatarViewer.mount(sprite,poses[sprite?.dataset.sprite]);
   if (sprite) {
     turnSprite(sprite.dataset.sprite,0);
-    for (const view of [1,2]) preload(ASSETS+sprite.dataset.outfit+'-'+view+'.png');
+    for (const view of [1,2]) preload(ASSETS+outfitRender(sprite.dataset.outfit,view));
   }
   const video = document.querySelector('#camera-video');
   if (video && ui.camera) video.srcObject = ui.camera;
@@ -532,7 +533,7 @@ function turnSprite(context, delta) {
   const view = quadrant === 3 ? 1 : quadrant;
   const squash = 1-(Math.abs(angle-Math.round(angle/90)*90)/45)*0.13;
   const picture = sprite.querySelector('img');
-  const src = ASSETS+sprite.dataset.outfit+'-'+view+'.png';
+  const src = ASSETS+outfitRender(sprite.dataset.outfit,view);
   if (picture.getAttribute('src') !== src) picture.src = src;
   picture.style.setProperty('--sprite-x',(quadrant === 3 ? -1 : 1)*squash);
 }
@@ -1105,6 +1106,11 @@ const actions = {
     ui.previewOutfit = outfitById(id).id;
     poses.wardrobe = 0;
     render();
+    const preview = app.querySelector('#wardrobe-preview-panel');
+    const bounds = preview.getBoundingClientRect();
+    const dockTop = app.querySelector('.mobile-nav').getBoundingClientRect().top;
+    if (bounds.top < 0 || bounds.bottom > dockTop) preview.scrollIntoView({block:'start'});
+    preview.querySelector('.wardrobe-sprite').focus({preventScroll:true});
   },
   'wear': id => {
     if (!state.owned.includes(id)) return;
@@ -1112,7 +1118,7 @@ const actions = {
     poses.home = 0;
     update('已穿戴 · '+outfitById(id).name);
   },
-  'wardrobe-reset': () => go('home'),
+  'wardrobe-reset': () => go(ui.wardrobeBack),
   'wardrobe-item': id => {
     ui.requestedOutfit = outfitById(id).id;
     ui.wardrobeFilter = '全部';

@@ -145,7 +145,7 @@ const avatarViewer = (() => {
       active = {id:current.id,model,diameter:Math.hypot(size.x,size.z)/size.y};
       showModel();
     } catch {
-      // Keep the original artwork usable on devices without WebGL or an uncached model.
+      // Keep the rendered outfit angles usable when the interactive model is unavailable.
     } finally {
       if (request === current) {
         request = null;
