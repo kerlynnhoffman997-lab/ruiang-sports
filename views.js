@@ -266,6 +266,7 @@ function planView() {
     action:`<button class="button button-primary" data-action="plan-add">${icon('plus',18)}新建计划</button>`,
   })}
   <div class="plan-grid">
+      ${upcomingPlanCard(day)}
       <section class="card calendar-card" aria-label="周历">
         <div class="line-heading calendar-heading">
           <h2>${weekRange}</h2>
@@ -281,9 +282,9 @@ function planView() {
         }).join('')}</div>
       </section>
       <section class="card agenda-card">
-        <div class="section-heading"><h2>${ui.planDate === day ? '今日安排' : monthDay(ui.planDate)+'安排'}</h2><span>${plans.length} 节课程</span></div>
+        <div class="section-heading agenda-heading"><div><h2>${ui.planDate === day ? '今日安排' : '当天安排'}</h2><p>${friendlyDate(ui.planDate)}</p></div><span>${plans.length} 节课程</span></div>
         ${plans.length ? `<ul class="agenda-list">${plans.map(plan => agendaRow(plan,day)).join('')}</ul>`
-          : `<div class="agenda-empty">${namedIcon('calendar','peach')}<p>这一天还没有安排课程</p></div>`}
+          : `<div class="agenda-empty"><p>这一天还没有安排课程</p><button class="button button-outline compact" data-action="plan-add" data-id="empty-day">${icon('plus',16)}安排训练</button></div>`}
       </section>
       <section class="card goal-card">
         <div class="line-heading"><h2>${icon('target',19)}每周训练目标</h2><button class="icon-button" data-action="goal" aria-label="设置每周目标">${icon('edit',17)}</button></div>
@@ -298,18 +299,43 @@ function planView() {
   </div>`;
 }
 
+function upcomingPlanCard(day) {
+  const plan = nextScheduledPlan();
+  const course = plan && courseById(plan.course);
+  const checkpoint = plan && savedSession(plan.course,plan.id);
+  return `<section class="card plan-next-card" aria-labelledby="plan-next-title">
+    <div class="line-heading plan-next-heading">
+      <h2 id="plan-next-title">下一次训练</h2>
+      <div class="plan-next-controls">
+        <button class="button button-text compact plan-reminder-settings" data-action="reminder-settings">提醒设置 <small>${state.reminders ? '开启' : '关闭'}</small></button>
+        <button class="icon-button" data-action="notifications" aria-label="消息通知" title="消息通知">${icon('bell',19)}</button>
+      </div>
+    </div>
+    ${course ? `<div class="plan-next-session">
+      ${namedIcon(course.icon,course.color,22)}
+      <div><h3>${course.name}</h3><p><time datetime="${plan.date}T${plan.time}">${plan.date === day ? '今天' : friendlyDate(plan.date)} ${plan.time}</time><span> · ${courseMinutes(course)} 分钟</span></p></div>
+    </div>
+    <p class="plan-reminder-status">${icon('bell',14)}${esc(planReminderLabel(plan))}</p>
+    <div class="plan-next-actions">
+      <a class="button button-primary compact" href="${hashFor('course',course.id,{plan:plan.id})}">${checkpoint ? '继续训练' : '开始训练'} ${icon('arrow',16)}</a>
+      <button class="button button-outline compact" data-action="plan-edit" data-id="${plan.id}">编辑安排</button>
+    </div>` : '<p class="plan-next-empty">暂无即将开始的训练</p>'}
+  </section>`;
+}
+
 function agendaRow(plan, day) {
   const course = courseById(plan.course);
   const record = plan.done && state.history.find(log => log.id === plan.done);
   const checkpoint = !plan.done && savedSession(plan.course,plan.id);
-  const tone = plan.done ? 'mint' : checkpoint ? 'gold' : plan.date < day ? 'rose' : 'neutral';
+  const missed = +planStartTime(plan) < Date.now()-REMINDER_LATE_WINDOW;
+  const tone = plan.done ? 'mint' : checkpoint ? 'gold' : missed ? 'rose' : 'neutral';
   const status = plan.done ? record && record.date !== plan.date
     ? (record.date < plan.date ? '提前完成' : '补练完成')+' · '+monthDay(record.date) : '已完成'
-    : checkpoint ? '已保存进度' : plan.date < day ? '待补练' : plan.date > day ? '已安排' : '待开始';
-  const label = checkpoint ? '继续' : plan.date < day ? '补练' : plan.date > day ? '提前练' : '开始';
+    : checkpoint ? '已保存进度' : missed ? '待补练' : plan.date > day ? '已安排' : '待开始';
+  const label = checkpoint ? '继续' : missed ? '补练' : plan.date > day ? '提前练' : '开始';
   return `<li class="agenda-item tone-${tone}">
     <time datetime="${plan.date}T${plan.time}">${plan.time}</time><span class="timeline-dot" aria-hidden="true"></span>
-    <div class="agenda-body"><h3>${course.name}</h3><p>${course.group} · ${courseMinutes(course)} 分钟</p><span class="agenda-state">${status}</span></div>
+    <div class="agenda-body"><h3>${course.name}</h3><p>${course.group} · ${courseMinutes(course)} 分钟</p><span class="agenda-state">${status}</span>${plan.done || missed ? '' : `<p class="agenda-reminder">${icon('bell',13)}${esc(planReminderLabel(plan))}</p>`}</div>
     <div class="agenda-actions">
       ${plan.done ? record ? `<a class="status-link" href="#result/${record.id}" aria-label="查看${course.name}训练记录">记录 ${icon('chevron',14)}</a>` : ''
         : `<a class="status-link" href="${hashFor('course',course.id,{plan:plan.id})}" aria-label="${label}${course.name}">${label} ${icon('chevron',14)}</a>`}
@@ -538,7 +564,7 @@ function settingsView() {
   <form class="card settings-card" data-form="settings">
     <label class="field"><span>昵称</span><input name="name" maxlength="16" autocomplete="off" value="${esc(state.name)}" required></label>
     <label class="setting-toggle"><span><strong>语音提示</strong><small>在训练换组时播报动作名称</small></span><input type="checkbox" name="voice" role="switch"${state.voice ? ' checked' : ''}></label>
-    <label class="setting-toggle"><span><strong>应用内训练提醒</strong><small>在消息通知中显示今天的待练课程</small></span><input type="checkbox" name="reminders" role="switch"${state.reminders ? ' checked' : ''}></label>
+    <label class="setting-toggle"><span><strong>应用内训练提醒</strong><small>打开瑞昂时，按计划时间提示</small></span><input type="checkbox" name="reminders" role="switch"${state.reminders ? ' checked' : ''}></label>
     <button class="button button-primary" type="submit">保存设置</button>
   </form>
   <button class="card profile-link settings-help" data-action="guide">${namedIcon('help','gold')}<strong>使用引导</strong>${icon('chevron',18)}</button>`;

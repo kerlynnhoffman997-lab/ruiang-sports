@@ -1,4 +1,9 @@
 const STORAGE_KEY = 'ruiang-move-v1';
+const REMINDER_RECEIPTS_KEY = 'ruiang-plan-reminders-v1';
+const DEFAULT_REMINDER_MINUTES = 15;
+const REMINDER_LATE_WINDOW = 15*60*1000;
+const REMINDER_OPTIONS = [0,5,10,15,30,60,null];
+const reminderReceipts = new Map();
 const app = document.querySelector('#app');
 const sheet = document.querySelector('#sheet');
 const toastNode = document.querySelector('#toast');
@@ -156,6 +161,83 @@ function charm() {
 
 function plansFor(date) {
   return state.plans.filter(plan => plan.date === date && courseById(plan.course)).sort((a,b) => a.time.localeCompare(b.time));
+}
+
+function planStartTime(plan) {
+  return new Date(plan.date+'T'+plan.time);
+}
+
+function isPlanTime(value) {
+  return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value || '');
+}
+
+function pendingScheduledPlans() {
+  return state.plans.filter(plan => !plan.done && courseById(plan.course) && isDateKey(plan.date) && isPlanTime(plan.time))
+    .sort((a,b) => planStartTime(a)-planStartTime(b));
+}
+
+function nextScheduledPlan() {
+  const now = Date.now();
+  return pendingScheduledPlans().find(plan => planStartTime(plan) >= now) || null;
+}
+
+function planReminderMinutes(plan) {
+  return REMINDER_OPTIONS.includes(plan?.reminderMinutes) ? plan.reminderMinutes : DEFAULT_REMINDER_MINUTES;
+}
+
+function planReminderLabel(plan) {
+  const minutes = planReminderMinutes(plan);
+  if (minutes === null) return '已关闭提醒';
+  if (!state.reminders) return '应用提醒已暂停';
+  return minutes ? `提前 ${minutes} 分钟提醒` : '到点提醒';
+}
+
+function reminderField(plan, descriptionId) {
+  const selected = planReminderMinutes(plan);
+  return `<label class="field"><span>训练提醒</span><select name="reminder" aria-describedby="${descriptionId}">${REMINDER_OPTIONS.map(minutes => {
+    const label = minutes === null ? '不提醒' : minutes ? `提前 ${minutes} 分钟` : '训练开始时';
+    return `<option value="${minutes ?? 'off'}"${minutes === selected ? ' selected' : ''}>${label}</option>`;
+  }).join('')}</select></label>`;
+}
+
+function selectedReminderMinutes(value) {
+  if (value === 'off') return null;
+  return REMINDER_OPTIONS.find(minutes => String(minutes) === value) ?? DEFAULT_REMINDER_MINUTES;
+}
+
+function pollPlanReminders() {
+  if (!state.reminders || document.hidden || sheet.open || route.page === 'workout') return;
+  const now = Date.now();
+  let stored = {};
+  try {
+    stored = JSON.parse(localStorage.getItem(REMINDER_RECEIPTS_KEY)) || {};
+  } catch {
+    // Keep reminders usable for the current session if storage is unavailable.
+  }
+  for (const [key,expiry] of reminderReceipts) {
+    if (expiry < now) reminderReceipts.delete(key);
+  }
+  const due = [];
+  for (const plan of pendingScheduledPlans()) {
+    const lead = planReminderMinutes(plan);
+    const start = +planStartTime(plan);
+    const expiry = start+REMINDER_LATE_WINDOW;
+    const key = JSON.stringify([plan.id,plan.date,plan.time,plan.course,lead]);
+    if (lead === null || now < start-lead*60*1000 || now > expiry || stored[key] || reminderReceipts.has(key)) continue;
+    reminderReceipts.set(key,expiry);
+    due.push(plan);
+  }
+  if (!due.length) return;
+  try {
+    const activeReceipts = Object.entries(stored).filter(([,expiry]) => expiry >= now);
+    localStorage.setItem(REMINDER_RECEIPTS_KEY,JSON.stringify(Object.fromEntries([...activeReceipts,...reminderReceipts])));
+  } catch {
+    // The in-memory receipts still prevent repeats in this session.
+  }
+  const [plan] = due;
+  const title = due.length > 1 ? `有 ${due.length} 节训练即将开始，请查看消息通知`
+    : `训练提醒 · ${plan.time} ${courseById(plan.course).name}`;
+  showToast(title,7000);
 }
 
 function pendingPlan(courseId, planId) {
@@ -473,12 +555,12 @@ function hideToast() {
   toastNode.classList.remove('visible');
 }
 
-function showToast(message) {
+function showToast(message, duration = 3000) {
   clearTimeout(toastTimer);
   toastNode.dataset.route = location.hash;
   toastNode.innerHTML = icon('check',18)+`<span>${esc(message)}</span>`;
   toastNode.classList.add('visible');
-  toastTimer = setTimeout(hideToast,3000);
+  toastTimer = setTimeout(hideToast,duration);
 }
 
 function openSheet(title, content, meta = {}) {
@@ -498,7 +580,13 @@ function cyclingPlanSheet(id) {
   const template = CYCLING_PLANS.find(plan => plan.id === id);
   if (!template) return;
   const start = addDays(today(),1);
-  openSheet(template.name,`<form data-form="cycling-plan" class="sheet-form"><p class="sheet-hint">${template.description}</p><div class="paired-fields"><label class="field"><span>开始日期</span><input name="date" type="date" min="${today()}" value="${start}" required></label><label class="field"><span>训练时间</span><input name="time" type="time" value="18:30" required></label></div><ul class="cycling-plan-preview">${template.sessions.map(([id,offset]) => `<li><span>第 ${offset+1} 天</span><strong>${courseById(id).name}</strong><small>${courseMinutes(courseById(id))} 分钟</small></li>`).join('')}</ul><p id="cycling-plan-error" class="field-error" role="alert" hidden></p><div class="sheet-actions"><button class="button button-outline" type="button" data-action="close-sheet">取消</button><button class="button button-primary" type="submit">加入日历</button></div></form>`,{cyclingPlan:id});
+  openSheet(template.name,`<form data-form="cycling-plan" class="sheet-form">
+    <p class="sheet-hint">${template.description}</p>
+    <div class="paired-fields"><label class="field"><span>开始日期</span><input name="date" type="date" min="${today()}" value="${start}" required></label><label class="field"><span>训练时间</span><input name="time" type="time" value="18:30" required></label></div>
+    ${reminderField(null,'cycling-reminder-hint')}<p class="sheet-hint" id="cycling-reminder-hint">同一提醒时间应用于以下 ${template.sessions.length} 节课。</p>
+    <ul class="cycling-plan-preview">${template.sessions.map(([id,offset]) => `<li><span>第 ${offset+1} 天</span><strong>${courseById(id).name}</strong><small>${courseMinutes(courseById(id))} 分钟</small></li>`).join('')}</ul>
+    <p id="cycling-plan-error" class="field-error" role="alert" hidden></p>
+    <div class="sheet-actions"><button class="button button-outline" type="button" data-action="close-sheet">取消</button><button class="button button-primary" type="submit">加入训练计划</button></div></form>`,{cyclingPlan:id});
 }
 
 function cyclingPlanSave(form) {
@@ -506,14 +594,15 @@ function cyclingPlanSave(form) {
   const values = new FormData(form);
   const start = values.get('date');
   const time = values.get('time');
-  if (!template || !isDateKey(start) || start < today() || !/^\d{2}:\d{2}$/.test(time || '')) return;
+  if (!template || !isDateKey(start) || start < today() || !isPlanTime(time)) return;
   if (state.plans.some(plan => plan.template === template.id && plan.blockStart === start)) {
     sheet.close();
     go('plan',start);
     showToast('这份计划已在日历中');
     return;
   }
-  const proposals = template.sessions.map(([course,offset]) => ({id:freshId('ride-plan'),date:addDays(start,offset),time,course,template:template.id,blockStart:start}));
+  const reminderMinutes = selectedReminderMinutes(values.get('reminder'));
+  const proposals = template.sessions.map(([course,offset]) => ({id:freshId('ride-plan'),date:addDays(start,offset),time,course,reminderMinutes,template:template.id,blockStart:start}));
   const conflict = proposals.find(plan => planConflict(plan.date,time,courseById(plan.course)));
   if (conflict) {
     const error = form.querySelector('#cycling-plan-error');
@@ -525,7 +614,7 @@ function cyclingPlanSave(form) {
   save();
   sheet.close();
   go('plan',start);
-  showToast('已加入 3 次骑行安排');
+  showToast(`已加入 ${proposals.length} 次骑行安排`);
 }
 
 function cartItems() {
@@ -615,9 +704,12 @@ function planSheet(id) {
     <label class="field"><span>时间</span><input type="time" name="time" value="${time}" aria-describedby="plan-error" required></label></div>
     <label class="field"><span>训练课程</span><select name="course">${COURSES.map(entry => `<option value="${entry.id}"${entry.id === course.id ? ' selected' : ''}>${entry.name}</option>`).join('')}</select></label>
     <p class="sheet-hint">预计 <b data-plan-duration>${courseMinutes(course)}</b> 分钟，含组间休息。</p>
+    ${reminderField(existing,'plan-reminder-hint')}
+    <p class="sheet-hint" id="plan-reminder-hint">${state.reminders ? '打开瑞昂时会按设定时间提醒。' : '应用内提醒已暂停。'}导入手机日历后，可由日历发送提醒。</p>
     ${checkpoint ? '<p class="sheet-hint">更换课程后，可在训练页续练原课程。</p>' : ''}
     <p class="field-error" id="plan-error" role="alert" hidden></p>
     <div class="sheet-actions">${existing ? `<button class="button button-outline delete-button" type="button" data-action="plan-remove" data-id="${existing.id}">${icon('trash',16)}移除安排</button>` : `<button class="button button-outline" type="button" data-action="close-sheet">取消</button>`}<button class="button button-primary" type="submit">保存安排</button></div>
+    <button class="profile-link" type="submit" name="saveMode" value="calendar">${namedIcon('calendar','peach')}<span><strong>保存并导出日历</strong><small>生成可导入的 .ics 文件</small></span>${icon('chevron',18)}</button>
   </form>`,{plan:existing?.id});
 }
 
@@ -649,13 +741,31 @@ function detachPlanSessions(planId) {
   }
 }
 
-function planSave(form) {
+function downloadPlanCalendar(plan, course) {
+  const start = planStartTime(plan);
+  const end = new Date(+start+courseSeconds(course)*1000);
+  const content = createPlanCalendar({
+    id:plan.id, title:'瑞昂 · '+course.name, description:`预计 ${courseMinutes(course)} 分钟。`,
+    start, end, reminderMinutes:planReminderMinutes(plan),
+  });
+  const file = new Blob([content],{type:'text/calendar;charset=utf-8'});
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `瑞昂-${course.name}-${plan.date}.ics`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url),10000);
+}
+
+function planSave(form, exportCalendar) {
   const values = new FormData(form);
   const original = state.plans.find(entry => entry.id === dialogData.plan);
   const date = values.get('date');
   const time = values.get('time');
   const course = courseById(values.get('course'));
-  if (!isDateKey(date) || !time || !course || original?.done) return;
+  if (!isDateKey(date) || !isPlanTime(time) || !course || original?.done) return;
   const conflict = planConflict(date,time,course,original?.id);
   if (conflict) {
     const error = form.querySelector('#plan-error');
@@ -666,16 +776,19 @@ function planSave(form) {
     form.elements.time.focus();
     return;
   }
-  if (original) {
-    if (course.id !== original.course) detachPlanSessions(original.id);
-    Object.assign(original,{ date,time,course:course.id });
-  } else {
-    state.plans.push({id:freshId('plan'),date,time,course:course.id});
-  }
+  const plan = original || {id:freshId('plan')};
+  if (original && course.id !== original.course) detachPlanSessions(plan.id);
+  Object.assign(plan,{date,time,course:course.id,reminderMinutes:selectedReminderMinutes(values.get('reminder'))});
+  if (!original) state.plans.push(plan);
   sheet.close();
   save();
   go('plan',date,{replace:true});
-  showToast('计划已保存');
+  if (exportCalendar) {
+    downloadPlanCalendar(plan,course);
+    showToast('已保存计划，可将 .ics 文件导入日历',5000);
+  } else {
+    showToast('计划已保存');
+  }
 }
 
 function planRemoveSheet(id) {
@@ -707,10 +820,21 @@ function badgeSheet(id) {
 }
 
 function notificationsSheet() {
-  const upcoming = state.reminders ? plansFor(today()).filter(plan => !plan.done) : [];
-  openSheet('消息通知',upcoming.length ? `<div class="notification-list">${upcoming.map(plan =>
-    `<a class="profile-link" href="${hashFor('course',plan.course,{plan:plan.id})}">${namedIcon('calendar','peach')}<span><strong>${courseById(plan.course).name}</strong><small>今天 ${plan.time} · ${savedSession(plan.course,plan.id) ? '可续练' : '待训练'}</small></span>${icon('chevron',18)}</a>`
-  ).join('')}</div>` : `<div class="notification-empty">${namedIcon('bell','gold')}<p>暂无新消息</p></div>`);
+  const cutoff = Date.now()-REMINDER_LATE_WINDOW;
+  const upcoming = pendingScheduledPlans().filter(plan => +planStartTime(plan) >= cutoff && planReminderMinutes(plan) !== null).slice(0,7);
+  openSheet('训练提醒',`
+    <button class="profile-link" data-action="reminder-settings">${namedIcon('bell','gold')}<span><strong>提醒设置</strong><small>${state.reminders ? '应用内提醒已开启' : '应用内提醒已暂停'}</small></span>${icon('chevron',18)}</button>
+    ${upcoming.length ? `<div class="notification-list">${upcoming.map(plan =>
+      `<a class="profile-link" href="${hashFor('course',plan.course,{plan:plan.id})}">${namedIcon('calendar','peach')}<span><strong>${courseById(plan.course).name}</strong><small>${plan.date === today() ? '今天' : friendlyDate(plan.date)} ${plan.time} · ${planReminderLabel(plan)}</small></span>${icon('chevron',18)}</a>`
+    ).join('')}</div>` : `<div class="notification-empty"><p>暂无即将提醒的训练</p><a class="button button-outline" href="${hashFor('plan')}">查看训练计划</a></div>`}`);
+}
+
+function reminderSettingsSheet() {
+  openSheet('提醒设置',`<form class="sheet-form" data-form="reminders">
+    <label class="setting-toggle"><span><strong>应用内训练提醒</strong><small>打开瑞昂时，在训练开始前提示</small></span><input type="checkbox" name="reminders" role="switch"${state.reminders ? ' checked' : ''}></label>
+    <p class="sheet-hint">在单节安排里可以调整提前时间，或导出日历文件。导入后如需改期，请同步修改手机日历里的时间。</p>
+    <div class="sheet-actions"><button class="button button-outline" type="button" data-action="close-sheet">取消</button><button class="button button-primary" type="submit">保存设置</button></div>
+  </form>`);
 }
 
 function guideSheet() {
@@ -1036,6 +1160,7 @@ const actions = {
   'goal': goalSheet,
   'badge': badgeSheet,
   'notifications': notificationsSheet,
+  'reminder-settings': reminderSettingsSheet,
   'guide': guideSheet,
   'start-workout': id => startWorkout(courseById(id)),
   'play-workout': togglePlayback,
@@ -1082,13 +1207,17 @@ document.addEventListener('submit',event => {
   if (!form.dataset.form) return;
   event.preventDefault();
   if (form.dataset.form === 'plan') {
-    planSave(form);
+    planSave(form,event.submitter?.value === 'calendar');
   } else if (form.dataset.form === 'cycling-plan') {
     cyclingPlanSave(form);
   } else if (form.dataset.form === 'goal') {
     state.goal = Number(new FormData(form).get('goal'));
     sheet.close();
     update('每周训练目标已保存');
+  } else if (form.dataset.form === 'reminders') {
+    state.reminders = form.elements.reminders.checked;
+    sheet.close();
+    update(state.reminders ? '已开启应用内提醒' : '已暂停应用内提醒');
   } else if (form.dataset.form === 'settings') {
     const values = new FormData(form);
     const name = values.get('name').trim();
@@ -1171,7 +1300,9 @@ document.addEventListener('visibilitychange',() => {
     save();
     render(false);
   }
+  pollPlanReminders();
 });
+window.addEventListener('focus',pollPlanReminders);
 window.addEventListener('hashchange',() => onRouteChange());
 window.addEventListener('pagehide',() => { stopCamera(); save(); });
 
@@ -1192,6 +1323,8 @@ unlockBadges();
 save();
 onRouteChange(true);
 prepareMobileApp();
+pollPlanReminders();
+setInterval(pollPlanReminders,15000);
 setInterval(pulse,160);
 
 

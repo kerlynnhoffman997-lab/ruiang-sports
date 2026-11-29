@@ -256,6 +256,21 @@ a.coin-pill:hover { background:#fff1d0; }
 
 .plan-cover { height:90px; overflow:hidden; border:1px solid #f0ddc8; border-radius:12px; background:#f4e1ce; }
 .plan-cover img { width:100%; height:100%; object-fit:cover; object-position:78% center; }
+.plan-next-card { padding:6px 12px 12px; background:#fffaf5; border-color:#efe0d5; }
+.plan-next-heading { gap:6px; min-height:44px; }
+.plan-next-controls { display:flex; align-items:center; gap:2px; margin-right:-6px; }
+.plan-reminder-settings { gap:5px; padding-inline:6px; color:#754a39; }
+.plan-reminder-settings small { padding:2px 4px; background:#f4e8dd; border-radius:5px; color:#684d3e; font-size:10px; }
+.plan-next-session { display:flex; align-items:center; gap:10px; margin-top:3px; }
+.plan-next-session h3 { font-size:16px; overflow-wrap:anywhere; }
+.plan-next-session p { margin-top:4px; color:var(--muted); font-size:12px; line-height:1.5; }
+.plan-next-session time { font-variant-numeric:tabular-nums; }
+.plan-reminder-status,.agenda-item .agenda-reminder { display:flex; align-items:center; gap:4px; color:var(--muted); line-height:1.5; }
+.plan-reminder-status { margin:8px 0 9px; font-size:12px; }
+.plan-reminder-status svg,.agenda-reminder svg { flex:none; }
+.plan-next-actions { display:flex; gap:8px; }
+.plan-next-actions a { flex:1; }
+.plan-next-empty { padding:4px 0; color:var(--muted); font-size:12px; }
 .calendar-card,.agenda-card,.goal-card { padding:13px 12px 15px; }
 .calendar-card { padding-top:7px; }
 .calendar-heading h2 { font-size:15px; overflow-wrap:anywhere; }
@@ -272,6 +287,7 @@ a.coin-pill:hover { background:#fff1d0; }
 .week-day i.has-plan { background:var(--red); }
 .week-day i.all-done { background:#32866d; }
 .agenda-card .section-heading { margin-bottom:8px; }
+.agenda-heading p { margin-top:2px; color:var(--muted); font-size:12px; }
 .agenda-item { display:grid; grid-template-columns:40px 7px minmax(0,1fr) auto; gap:6px; align-items:center; min-height:78px; padding-block:7px; border-top:1px solid var(--line); }
 .agenda-item time { color:#63554b; font-weight:800; font-variant-numeric:tabular-nums; }
 .timeline-dot { width:7px; height:7px; border-radius:50%; background:var(--tone); opacity:.73; }
@@ -279,6 +295,7 @@ a.coin-pill:hover { background:#fff1d0; }
 .agenda-item h3 { font-size:14px; }
 .agenda-item p { margin-top:3px; font-size:11px; color:var(--muted); }
 .agenda-state { display:inline-block; max-width:100%; padding:2px 6px; margin-top:4px; border-radius:6px; background:var(--tint); color:var(--tone); font-size:10px; font-weight:750; }
+.agenda-item .agenda-reminder { margin-top:5px; }
 .agenda-actions { display:flex; align-items:center; gap:3px; }
 .agenda-edit { border:1px solid var(--line); }
 .status-link { display:flex; gap:2px; align-items:center; justify-content:center; min-height:44px; min-width:48px; padding-inline:7px; border-radius:10px; color:var(--red-ink); background:#fcf1ed; font-size:12px; font-weight:750; white-space:nowrap; }

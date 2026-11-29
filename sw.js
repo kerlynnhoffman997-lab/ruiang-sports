@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = 'ruiang-mobile:'+scope.href+':';
-const cacheName = cachePrefix+'v8-rider-image';
+const cacheName = cachePrefix+'v9-plan-reminders';
 const outfitNames = ['sport','running','badminton','basketball','football','yoga','tang','hanfu','casual','festive'];
 const propNames = ['coin','fruit','bottle','bell','headband','wristband','ribbon','gift'];
 const images = [
@@ -11,7 +11,7 @@ const images = [
   ...['m','f'].flatMap(coach => Array.from({length:8},(_,index) => 'coach-'+coach+(index+1)+'.jpg')),
 ];
 const appFiles = [
-  'index.html','app.css','content.js','views.js','app.js','app.webmanifest',
+  'index.html','app.css','content.js','views.js','plan-calendar.js','app.js','app.webmanifest',
   ...images.map(name => 'assets/'+name),
 ];
 const appUrls = new Set(appFiles.map(file => new URL(file,scope).href));
